@@ -1,0 +1,10 @@
+.env
+node_modules/
+dist/
+.next/
+uploads/
+blockchain/artifacts/
+blockchain/cache/
+blockchain/typechain-types/
+*.log
+.DS_Store
