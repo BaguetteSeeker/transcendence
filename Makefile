@@ -1,13 +1,27 @@
-all:
-	docker compose -f docker-compose.yml up --build -d
+COMPOSE = docker compose
 
-clean:
-	docker compose -f docker-compose.yml down -v
+all: up
 
-fclean: clean
-	docker system prune -af
+.env:
+	@echo "Missing .env -> creating it from .env.example (edit the secrets!)"
+	@cp .env.example .env
 
-re: fclean all
+up: .env
+	$(COMPOSE) up --build -d
+	@echo "App running on https://localhost:8443"
+
+down:
+	$(COMPOSE) down
+
+logs:
+	$(COMPOSE) logs -f
+
+ps:
+	$(COMPOSE) ps
+
+# Fills the database with demo products (development only)
+seed:
+	$(COMPOSE) exec backend node prisma/seed.js
 
 images:
 	docker images
@@ -15,7 +29,12 @@ images:
 networks:
 	docker network ls
 
-ps:
-	docker ps
+clean: down
+	docker system prune -f
 
-.PHONY: all clean fclean re image networks ps
+fclean:
+	$(COMPOSE) down -v --rmi local
+
+re: fclean all
+
+.PHONY: all up down logs ps seed images networks clean fclean re

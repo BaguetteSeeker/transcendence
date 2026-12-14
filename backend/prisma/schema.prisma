@@ -1,0 +1,145 @@
+// First draft of the schema - to be discussed with the team.
+// On-chain: escrow payments only. Everything else lives here.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  SELLER
+  BUYER
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT // waiting for the escrow transaction
+  PAID            // funds locked in the escrow contract
+  SHIPPED
+  DELIVERED       // buyer confirmed -> funds released to seller
+  REFUNDED
+  CANCELLED
+}
+
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+}
+
+model User {
+  id            Int      @id @default(autoincrement())
+  email         String   @unique
+  passwordHash  String
+  username      String   @unique
+  role          Role     @default(BUYER)
+  walletAddress String?  @unique
+  avatarPath    String?
+  bio           String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  products         Product[]
+  orders           Order[]        @relation("BuyerOrders")
+  sentMessages     Message[]      @relation("SentMessages")
+  receivedMessages Message[]      @relation("ReceivedMessages")
+  friendsRequested Friendship[]   @relation("Requester")
+  friendsReceived  Friendship[]   @relation("Addressee")
+  notifications    Notification[]
+  apiKeys          ApiKey[]
+}
+
+model Product {
+  id          Int      @id @default(autoincrement())
+  title       String
+  description String
+  category    String
+  priceWei    Decimal  @db.Decimal(78, 0) // price in wei (uint256 fits in 78 digits)
+  stock       Int      @default(1)
+  sellerId    Int
+  seller      User     @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  images ProductImage[]
+  orders Order[]
+
+  @@index([category])
+  @@index([sellerId])
+}
+
+model ProductImage {
+  id        Int     @id @default(autoincrement())
+  path      String
+  mimeType  String
+  position  Int     @default(0)
+  productId Int
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+model Order {
+  id          Int         @id @default(autoincrement())
+  quantity    Int         @default(1)
+  totalWei    Decimal     @db.Decimal(78, 0)
+  status      OrderStatus @default(PENDING_PAYMENT)
+  escrowId    Int?        @unique // id of the order inside the Escrow contract
+  txHash      String?
+  buyerId     Int
+  buyer       User        @relation("BuyerOrders", fields: [buyerId], references: [id])
+  productId   Int
+  product     Product     @relation(fields: [productId], references: [id])
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([buyerId])
+}
+
+model Friendship {
+  id          Int              @id @default(autoincrement())
+  status      FriendshipStatus @default(PENDING)
+  requesterId Int
+  requester   User             @relation("Requester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addresseeId Int
+  addressee   User             @relation("Addressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+  createdAt   DateTime         @default(now())
+
+  @@unique([requesterId, addresseeId])
+}
+
+model Message {
+  id         Int       @id @default(autoincrement())
+  content    String
+  senderId   Int
+  sender     User      @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receiverId Int
+  receiver   User      @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([senderId, receiverId])
+}
+
+model Notification {
+  id        Int      @id @default(autoincrement())
+  type      String // e.g. PRODUCT_CREATED, ORDER_UPDATED...
+  payload   Json
+  read      Boolean  @default(false)
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([userId, read])
+}
+
+model ApiKey {
+  id        Int       @id @default(autoincrement())
+  keyHash   String    @unique
+  name      String
+  userId    Int
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+}
