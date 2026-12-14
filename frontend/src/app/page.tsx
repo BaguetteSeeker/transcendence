@@ -1,0 +1,110 @@
+import type { Metadata } from 'next';
+import { api, ApiError, type Page, type ProductSort, type ProductSummary } from '@/lib/api';
+import { Alert, EmptyState, Pagination, parseEth } from '@/components/ui';
+import { ProductCard } from '@/components/ProductCard';
+import { ProductFilters, type FilterValues } from '@/components/ProductFilters';
+
+// Rendered on the server at each request (SSR): results depend on the URL.
+export const dynamic = 'force-dynamic';
+
+type SearchParams = Record<string, string | string[] | undefined>;
+
+const SORTS: ProductSort[] = ['newest', 'price_asc', 'price_desc'];
+
+const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.trim() || undefined;
+
+export function generateMetadata({ searchParams }: { searchParams: SearchParams }): Metadata {
+  const q = first(searchParams.q);
+  return { title: q ? `“${q}” – Transcendence` : 'Transcendence' };
+}
+
+export default async function StorefrontPage({ searchParams }: { searchParams: SearchParams }) {
+  // --- Read and validate the URL (frontend-side validation; the API validates again) ---
+  const values: FilterValues = {
+    q: first(searchParams.q)?.slice(0, 100),
+    category: first(searchParams.category),
+    minPrice: first(searchParams.minPrice),
+    maxPrice: first(searchParams.maxPrice),
+    sort: SORTS.includes(first(searchParams.sort) as ProductSort) ? first(searchParams.sort)! : 'newest',
+  };
+  const errors: { minPrice?: string; maxPrice?: string } = {};
+  const minPriceWei = values.minPrice ? parseEth(values.minPrice) : undefined;
+  const maxPriceWei = values.maxPrice ? parseEth(values.maxPrice) : undefined;
+  if (values.minPrice && !minPriceWei) errors.minPrice = 'Invalid amount';
+  if (values.maxPrice && !maxPriceWei) errors.maxPrice = 'Invalid amount';
+  if (minPriceWei && maxPriceWei && BigInt(minPriceWei) > BigInt(maxPriceWei)) errors.maxPrice = 'Must be ≥ min';
+  const pageNum = Math.max(1, Math.min(10_000, Number.parseInt(first(searchParams.page) ?? '1', 10) || 1));
+
+  // --- Fetch data ---
+  let result: Page<ProductSummary> | null = null;
+  let categories: string[] = [];
+  let loadError: string | null = null;
+  try {
+    [result, categories] = await Promise.all([
+      api.products({
+        q: values.q,
+        category: values.category,
+        minPriceWei: errors.minPrice ? undefined : minPriceWei,
+        maxPriceWei: errors.maxPrice ? undefined : maxPriceWei,
+        sort: values.sort as ProductSort,
+        page: pageNum,
+      }),
+      api.categories(),
+    ]);
+  } catch (err) {
+    loadError = err instanceof ApiError && err.status === 400 ? err.message : 'The catalogue is unavailable right now. Please try again later.';
+  }
+
+  const hrefFor = (p: number) => {
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(values)) if (v && !(k === 'sort' && v === 'newest')) params.set(k, v);
+    if (p > 1) params.set('page', String(p));
+    const qs = params.toString();
+    return qs ? `/?${qs}` : '/';
+  };
+
+  return (
+    <div className="grid gap-8 lg:grid-cols-[16rem_1fr]">
+      <aside className="lg:sticky lg:top-4 lg:self-start">
+        <h2 className="mb-4 text-h3">Filters</h2>
+        <ProductFilters values={values} categories={categories} errors={errors} />
+      </aside>
+
+      <section aria-labelledby="results-title" className="space-y-6">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h1 id="results-title" className="text-h2">
+            {values.q ? <>Results for “{values.q}”</> : 'All products'}
+          </h1>
+          {result && (
+            <p className="text-body text-ink-500" aria-live="polite">
+              {result.total} {result.total === 1 ? 'product' : 'products'}
+            </p>
+          )}
+        </div>
+
+        {loadError && <Alert tone="danger" title="Could not load products">{loadError}</Alert>}
+
+        {result && result.items.length === 0 && (
+          <EmptyState
+            icon="search"
+            title="No products found"
+            description="Try another search or remove some filters."
+          />
+        )}
+
+        {result && result.items.length > 0 && (
+          <>
+            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {result.items.map((p) => (
+                <li key={p.id} className="flex">
+                  <div className="w-full"><ProductCard product={p} /></div>
+                </li>
+              ))}
+            </ul>
+            <Pagination page={result.page} totalPages={result.totalPages} hrefFor={hrefFor} className="justify-center" />
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
