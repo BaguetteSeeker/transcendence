@@ -19,6 +19,10 @@ import {
 } from '@/components/ui';
 import { InteractiveDemo } from './InteractiveDemo';
 import { ProductGallery } from '@/components/ProductGallery';
+import { ProductGridSkeleton } from '@/components/PageSkeletons';
+import { UserMenuDemo } from './UserMenuDemo';
+import { HeaderAvatar } from '@/components/HeaderAvatar';
+import { WalletBalance } from '@/components/WalletBalance';
 
 export const metadata = { title: 'Design system' };
 
@@ -194,6 +198,34 @@ export default function DesignSystemPage() {
           <ProductGallery images={demoPhotos} title="Vintage camera" />
           <ProductGallery images={[]} title="No photo" />
         </div>
+      </Section>
+
+      <Section title="Header: profile picture & wallet balance">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <p className="text-caption font-semibold uppercase tracking-wide text-ink-500">Signed in, wallet connected</p>
+            <div className="flex items-center justify-between rounded-card border border-ink-200 p-3">
+              <HeaderAvatar user={{ username: 'demo_seller', avatarUrl: null }} />
+              <WalletBalance balanceWei="1234567800000000000" />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <p className="text-caption font-semibold uppercase tracking-wide text-ink-500">Signed out, no wallet</p>
+            <div className="flex items-center justify-between rounded-card border border-ink-200 p-3">
+              <HeaderAvatar user={null} />
+              <WalletBalance balanceWei={null} />
+            </div>
+          </div>
+        </div>
+      </Section>
+
+      <Section title="User menu">
+        <p className="text-body text-ink-600">Header account menu. Keyboard: Enter or ↓ to open, ↑ ↓ Home End to move, Escape to close.</p>
+        <UserMenuDemo />
+      </Section>
+
+      <Section title="Loading skeletons">
+        <ProductGridSkeleton count={3} />
       </Section>
 
       <Section title="Alerts">

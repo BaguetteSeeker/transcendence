@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { api, ApiError, type Page, type ProductSort, type ProductSummary } from '@/lib/api';
 import { Alert, EmptyState, Pagination, parseEth } from '@/components/ui';
 import { ProductCard } from '@/components/ProductCard';
+import { FiltersPanel } from '@/components/FiltersPanel';
 import { ProductFilters, type FilterValues } from '@/components/ProductFilters';
 
 // Rendered on the server at each request (SSR): results depend on the URL.
@@ -33,6 +34,7 @@ export default async function StorefrontPage({ searchParams }: { searchParams: S
   if (values.minPrice && !minPriceWei) errors.minPrice = 'Invalid amount';
   if (values.maxPrice && !maxPriceWei) errors.maxPrice = 'Invalid amount';
   if (minPriceWei && maxPriceWei && BigInt(minPriceWei) > BigInt(maxPriceWei)) errors.maxPrice = 'Must be ≥ min';
+  const activeFilters = [values.category, values.minPrice, values.maxPrice].filter(Boolean).length + (values.sort !== 'newest' ? 1 : 0);
   const pageNum = Math.max(1, Math.min(10_000, Number.parseInt(first(searchParams.page) ?? '1', 10) || 1));
 
   // --- Fetch data ---
@@ -66,8 +68,9 @@ export default async function StorefrontPage({ searchParams }: { searchParams: S
   return (
     <div className="grid gap-8 lg:grid-cols-[16rem_1fr]">
       <aside className="lg:sticky lg:top-4 lg:self-start">
-        <h2 className="mb-4 text-h3">Filters</h2>
-        <ProductFilters values={values} categories={categories} errors={errors} />
+        <FiltersPanel activeCount={activeFilters} defaultOpen={Boolean(errors.minPrice || errors.maxPrice)}>
+          <ProductFilters values={values} categories={categories} errors={errors} />
+        </FiltersPanel>
       </aside>
 
       <section aria-labelledby="results-title" className="space-y-6">
