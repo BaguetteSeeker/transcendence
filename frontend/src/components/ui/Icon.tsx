@@ -27,6 +27,7 @@ const paths = {
   alert: <><path d="M12 3 2 20h20Z" /><path d="M12 10v4M12 17h.01" /></>,
   'check-circle': <><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></>,
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
+  eth: <><path d="M12 2.5 5.5 12.5 12 16l6.5-3.5Z" /><path d="m5.5 14 6.5 7.5 6.5-7.5L12 17.5Z" /></>,
   image: <><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="8.5" cy="9.5" r="1.5" /><path d="m21 16-5-5-9 9" /></>,
 } as const;
 
