@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Avatar, Icon, type IconName } from '@/components/ui';
 import { cn } from '@/lib/cn';
 
-export type MenuUser = { username: string; avatarUrl: string | null };
+export type MenuUser = { id: number; username: string; avatarUrl: string | null };
 export type MenuLink = { href: string; label: string; icon: IconName };
 
 type UserMenuProps = {

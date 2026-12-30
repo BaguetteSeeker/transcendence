@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { api, ApiError, type Page, type ProductSort, type ProductSummary } from '@/lib/api';
-import { Alert, EmptyState, Pagination, parseEth } from '@/components/ui';
+import { Alert, EmptyState, Pagination } from '@/components/ui';
 import { ProductCard } from '@/components/ProductCard';
 import { FiltersPanel } from '@/components/FiltersPanel';
 import { ProductFilters, type FilterValues } from '@/components/ProductFilters';
@@ -13,6 +13,12 @@ type SearchParams = Record<string, string | string[] | undefined>;
 const SORTS: ProductSort[] = ['newest', 'price_asc', 'price_desc'];
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.trim() || undefined;
+
+/** ETH amount accepted by the backend (Decimal(10,2)): "0.05" or "0,05" -> "0.05", otherwise undefined. */
+function normalizeEth(value: string): string | undefined {
+  const m = /^(\d{1,8})(?:[.,](\d{1,2}))?$/.exec(value);
+  return m ? (m[2] ? `${m[1]}.${m[2]}` : m[1]) : undefined;
+}
 
 export function generateMetadata({ searchParams }: { searchParams: SearchParams }): Metadata {
   const q = first(searchParams.q);
@@ -29,11 +35,11 @@ export default async function StorefrontPage({ searchParams }: { searchParams: S
     sort: SORTS.includes(first(searchParams.sort) as ProductSort) ? first(searchParams.sort)! : 'newest',
   };
   const errors: { minPrice?: string; maxPrice?: string } = {};
-  const minPriceWei = values.minPrice ? parseEth(values.minPrice) : undefined;
-  const maxPriceWei = values.maxPrice ? parseEth(values.maxPrice) : undefined;
-  if (values.minPrice && !minPriceWei) errors.minPrice = 'Invalid amount';
-  if (values.maxPrice && !maxPriceWei) errors.maxPrice = 'Invalid amount';
-  if (minPriceWei && maxPriceWei && BigInt(minPriceWei) > BigInt(maxPriceWei)) errors.maxPrice = 'Must be ≥ min';
+  const minPrice = values.minPrice ? normalizeEth(values.minPrice) : undefined;
+  const maxPrice = values.maxPrice ? normalizeEth(values.maxPrice) : undefined;
+  if (values.minPrice && !minPrice) errors.minPrice = 'Invalid amount (max 2 decimals)';
+  if (values.maxPrice && !maxPrice) errors.maxPrice = 'Invalid amount (max 2 decimals)';
+  if (minPrice && maxPrice && Number(minPrice) > Number(maxPrice)) errors.maxPrice = 'Must be ≥ min';
   const activeFilters = [values.category, values.minPrice, values.maxPrice].filter(Boolean).length + (values.sort !== 'newest' ? 1 : 0);
   const pageNum = Math.max(1, Math.min(10_000, Number.parseInt(first(searchParams.page) ?? '1', 10) || 1));
 
@@ -46,8 +52,8 @@ export default async function StorefrontPage({ searchParams }: { searchParams: S
       api.products({
         q: values.q,
         category: values.category,
-        minPriceWei: errors.minPrice ? undefined : minPriceWei,
-        maxPriceWei: errors.maxPrice ? undefined : maxPriceWei,
+        minPrice: errors.minPrice ? undefined : minPrice,
+        maxPrice: errors.maxPrice ? undefined : maxPrice,
         sort: values.sort as ProductSort,
         page: pageNum,
       }),

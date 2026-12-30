@@ -19,6 +19,11 @@ services:
     environment:
       # Demo products in an empty database (set to false in .env to disable)
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+    # Same start as the backend Dockerfile (migrations, then the API), plus the optional demo seed
+    command: >
+      sh -c "npx prisma migrate deploy
+      && if [ \"$$SEED_DEMO_DATA\" = true ]; then node prisma/seed.js --if-empty; fi
+      && node dist/main"
     depends_on:
       db:
         condition: service_healthy

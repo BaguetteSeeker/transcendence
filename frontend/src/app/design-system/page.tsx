@@ -21,10 +21,25 @@ import { InteractiveDemo } from './InteractiveDemo';
 import { ProductGallery } from '@/components/ProductGallery';
 import { ProductGridSkeleton } from '@/components/PageSkeletons';
 import { UserMenuDemo } from './UserMenuDemo';
+import { api } from '@/lib/api';
+import type { MenuUser } from '@/components/UserMenu';
 import { HeaderAvatar } from '@/components/HeaderAvatar';
 import { WalletBalance } from '@/components/WalletBalance';
 
 export const metadata = { title: 'Design system' };
+
+// Reads the demo seller from the API so the demo links point to a real profile.
+export const dynamic = 'force-dynamic';
+
+async function demoUser(): Promise<MenuUser | null> {
+  try {
+    const { items } = await api.products({ pageSize: 1 });
+    const seller = items[0]?.seller;
+    return seller ? { id: seller.id, username: seller.username, avatarUrl: null } : null;
+  } catch {
+    return null;
+  }
+}
 
 const palettes: Array<{ name: string; shades: Array<[string, string]> }> = [
   { name: 'brand', shades: [['50', 'bg-brand-50'], ['100', 'bg-brand-100'], ['300', 'bg-brand-300'], ['500', 'bg-brand-500'], ['600', 'bg-brand-600'], ['700', 'bg-brand-700'], ['900', 'bg-brand-900']] },
@@ -53,7 +68,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export default function DesignSystemPage() {
+export default async function DesignSystemPage() {
+  const user = await demoUser();
+
   return (
     <div className="space-y-10 pb-16">
       <header className="space-y-2">
@@ -205,7 +222,7 @@ export default function DesignSystemPage() {
           <div className="space-y-2">
             <p className="text-caption font-semibold uppercase tracking-wide text-ink-500">Signed in, wallet connected</p>
             <div className="flex items-center justify-between rounded-card border border-ink-200 p-3">
-              <HeaderAvatar user={{ username: 'demo_seller', avatarUrl: null }} />
+              <HeaderAvatar user={user} />
               <WalletBalance balanceWei="1234567800000000000" />
             </div>
           </div>
@@ -221,7 +238,7 @@ export default function DesignSystemPage() {
 
       <Section title="User menu">
         <p className="text-body text-ink-600">Header account menu. Keyboard: Enter or ↓ to open, ↑ ↓ Home End to move, Escape to close.</p>
-        <UserMenuDemo />
+        {user ? <UserMenuDemo user={user} /> : <p className="text-body text-ink-500">Start the backend to see the menu with the demo account.</p>}
       </Section>
 
       <Section title="Loading skeletons">

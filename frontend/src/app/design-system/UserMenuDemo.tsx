@@ -2,10 +2,10 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui';
-import { UserMenu } from '@/components/UserMenu';
+import { UserMenu, type MenuUser } from '@/components/UserMenu';
 
 /** Header account menu with a fake signed-in user (real session comes with auth). */
-export function UserMenuDemo() {
+export function UserMenuDemo({ user }: { user: MenuUser }) {
   const [signedOut, setSignedOut] = useState(false);
 
   if (signedOut) {
@@ -22,9 +22,9 @@ export function UserMenuDemo() {
   return (
     <div className="flex justify-start pb-40">
       <UserMenu
-        user={{ username: 'demo_seller', avatarUrl: null }}
+        user={user}
         links={[
-          { href: '/users/demo_seller', label: 'My profile', icon: 'user' },
+          { href: `/users/${user.id}`, label: 'My profile', icon: 'user' },
           { href: '/', label: 'Storefront', icon: 'package' },
           { href: '/privacy', label: 'Privacy Policy', icon: 'info' },
         ]}
