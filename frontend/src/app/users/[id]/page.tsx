@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { cache } from 'react';
 import { api, ApiError, type Page, type ProductSummary, type PublicProfile, type Role } from '@/lib/api';
 import { Alert, Avatar, Badge, Card, CardBody, EmptyState, Icon, Pagination } from '@/components/ui';
 import { ProductCard } from '@/components/ProductCard';
@@ -8,7 +9,7 @@ import { ProductCard } from '@/components/ProductCard';
 export const dynamic = 'force-dynamic';
 
 type Props = {
-  params: { username: string };
+  params: { id: string };
   searchParams: Record<string, string | string[] | undefined>;
 };
 
@@ -18,25 +19,24 @@ const roleBadge: Record<Role, { label: string; tone: 'brand' | 'accent' | 'neutr
   BUYER: { label: 'Buyer', tone: 'neutral' },
 };
 
-/** Loads the profile, or shows the 404 page if it does not exist. */
-async function loadProfile(username: string): Promise<PublicProfile> {
+/** Loads the profile once per request (metadata + page), or shows the 404 page. */
+const loadProfile = cache(async (rawId: string): Promise<PublicProfile> => {
+  if (!/^\d{1,9}$/.test(rawId)) notFound();
   try {
-    return await api.user(username);
+    return await api.user(Number(rawId));
   } catch (err) {
     if (err instanceof ApiError && (err.status === 404 || err.status === 400)) notFound();
     throw err;
   }
-}
-
-const shortAddress = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+});
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  return { title: `${decodeURIComponent(params.username)} – Transcendence` };
+  const profile = await loadProfile(params.id);
+  return { title: `${profile.username} – Transcendence` };
 }
 
 export default async function ProfilePage({ params, searchParams }: Props) {
-  const username = decodeURIComponent(params.username);
-  const profile = await loadProfile(username);
+  const profile = await loadProfile(params.id);
 
   const rawPage = Array.isArray(searchParams.page) ? searchParams.page[0] : searchParams.page;
   const pageNum = Math.max(1, Math.min(10_000, Number.parseInt(rawPage ?? '1', 10) || 1));
@@ -44,14 +44,14 @@ export default async function ProfilePage({ params, searchParams }: Props) {
   let products: Page<ProductSummary> | null = null;
   let loadError = false;
   try {
-    products = await api.products({ seller: profile.username, page: pageNum });
+    products = await api.products({ sellerId: profile.id, page: pageNum });
   } catch {
     loadError = true;
   }
 
   const role = roleBadge[profile.role];
   const memberSince = new Date(profile.memberSince).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-  const hrefFor = (p: number) => (p > 1 ? `/users/${profile.username}?page=${p}` : `/users/${profile.username}`);
+  const hrefFor = (p: number) => (p > 1 ? `/users/${profile.id}?page=${p}` : `/users/${profile.id}`);
 
   return (
     <div className="space-y-8">
@@ -66,33 +66,25 @@ export default async function ProfilePage({ params, searchParams }: Props) {
 
             <dl className="flex flex-wrap gap-x-6 gap-y-2 text-body text-ink-600">
               <div className="flex items-center gap-1.5">
+                <span aria-hidden className={profile.isOnline ? 'h-2.5 w-2.5 rounded-full bg-success-500' : 'h-2.5 w-2.5 rounded-full bg-ink-300'} />
+                <dt className="sr-only">Status</dt>
+                <dd>{profile.isOnline ? 'Online' : 'Offline'}</dd>
+              </div>
+              <div className="flex items-center gap-1.5">
                 <Icon name="user" size={16} />
                 <dt className="sr-only">Member since</dt>
                 <dd>Member since {memberSince}</dd>
               </div>
-              <div className="flex items-center gap-1.5">
-                <Icon name="package" size={16} />
-                <dt className="sr-only">Products</dt>
-                <dd>
-                  {profile.productCount} {profile.productCount === 1 ? 'product' : 'products'} listed
-                </dd>
-              </div>
-              {profile.walletAddress && (
+              {products && (
                 <div className="flex items-center gap-1.5">
-                  <Icon name="wallet" size={16} />
-                  <dt className="sr-only">Wallet</dt>
-                  <dd className="font-mono" title={profile.walletAddress}>
-                    {shortAddress(profile.walletAddress)}
+                  <Icon name="package" size={16} />
+                  <dt className="sr-only">Products</dt>
+                  <dd>
+                    {products.total} {products.total === 1 ? 'product' : 'products'} listed
                   </dd>
                 </div>
               )}
             </dl>
-
-            {profile.bio ? (
-              <p className="max-w-prose whitespace-pre-line text-body text-ink-800">{profile.bio}</p>
-            ) : (
-              <p className="text-body italic text-ink-500">This user has not written a bio yet.</p>
-            )}
           </div>
         </CardBody>
       </Card>

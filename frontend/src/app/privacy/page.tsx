@@ -36,8 +36,8 @@ const sections: LegalSection[] = [
             clear text, only as a salted hash.
           </li>
           <li>
-            <strong>Profile data</strong> you choose to add: avatar picture and bio. Your username, avatar, bio, role
-            and registration date are public.
+            <strong>Profile data</strong> you choose to add: an avatar picture. Your username, avatar, role, online
+            status and registration date are public.
           </li>
           <li>
             <strong>Wallet address</strong>, if you connect a crypto wallet. We never ask for, receive or store your

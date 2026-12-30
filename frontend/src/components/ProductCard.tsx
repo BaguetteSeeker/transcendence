@@ -33,7 +33,7 @@ export function ProductCard({ product, showSeller = true }: ProductCardProps) {
           <p className="text-caption text-ink-500">
             by{' '}
             {/* relative z-10: stays clickable above the card-wide product link */}
-            <Link href={`/users/${product.seller.username}`} className="relative z-10 font-medium text-ink-700 underline-offset-2 hover:text-brand-700 hover:underline">
+            <Link href={`/users/${product.seller.id}`} className="relative z-10 font-medium text-ink-700 underline-offset-2 hover:text-brand-700 hover:underline">
               {product.seller.username}
             </Link>
           </p>

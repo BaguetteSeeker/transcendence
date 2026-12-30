@@ -38,8 +38,8 @@ export function ProductFilters({ values, categories, errors }: Props) {
           name="minPrice"
           label="Min (ETH)"
           inputMode="decimal"
-          pattern="\d{1,12}([.,]\d{1,18})?"
-          title="An amount in ETH, e.g. 0.05"
+          pattern="\d{1,8}([.,]\d{1,2})?"
+          title="An amount in ETH with at most 2 decimals, e.g. 0.05"
           placeholder="0"
           defaultValue={values.minPrice}
           error={errors.minPrice}
@@ -48,8 +48,8 @@ export function ProductFilters({ values, categories, errors }: Props) {
           name="maxPrice"
           label="Max (ETH)"
           inputMode="decimal"
-          pattern="\d{1,12}([.,]\d{1,18})?"
-          title="An amount in ETH, e.g. 0.05"
+          pattern="\d{1,8}([.,]\d{1,2})?"
+          title="An amount in ETH with at most 2 decimals, e.g. 0.05"
           placeholder="Any"
           defaultValue={values.maxPrice}
           error={errors.maxPrice}

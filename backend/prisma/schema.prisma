@@ -1,13 +1,11 @@
-// First draft of the schema - to be discussed with the team.
-// On-chain: escrow payments only. Everything else lives here.
-
 generator client {
-  provider = "prisma-client-js"
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 enum Role {
@@ -17,11 +15,10 @@ enum Role {
 }
 
 enum OrderStatus {
-  PENDING_PAYMENT // waiting for the escrow transaction
-  PAID            // funds locked in the escrow contract
+  PENDING
+  PAID
   SHIPPED
-  DELIVERED       // buyer confirmed -> funds released to seller
-  REFUNDED
+  DELIVERED
   CANCELLED
 }
 
@@ -31,115 +28,100 @@ enum FriendshipStatus {
 }
 
 model User {
-  id            Int      @id @default(autoincrement())
-  email         String   @unique
-  passwordHash  String
-  username      String   @unique
-  role          Role     @default(BUYER)
-  walletAddress String?  @unique
-  avatarPath    String?
-  bio           String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  products         Product[]
-  orders           Order[]        @relation("BuyerOrders")
-  sentMessages     Message[]      @relation("SentMessages")
-  receivedMessages Message[]      @relation("ReceivedMessages")
-  friendsRequested Friendship[]   @relation("Requester")
-  friendsReceived  Friendship[]   @relation("Addressee")
-  notifications    Notification[]
-  apiKeys          ApiKey[]
+  id                     Int            @id @default(autoincrement())
+  email                  String         @unique
+  passw                  String
+  username               String         @unique
+  avatarPath             String?
+  role                   Role           @default(BUYER)
+  walletAddress          String?        @unique
+  isOnline               Boolean        @default(false)
+  createdAt              DateTime       @default(now())
+  updatedAt              DateTime       @updatedAt
+  products               Product[]
+  orders                 Order[]
+  sentFriendRequests     Friendship[]   @relation("SentFriendRequests")
+  receivedFriendRequests Friendship[]   @relation("ReceivedFriendRequests")
+  sentMessages           Message[]      @relation("SentMessages")
+  receivedMessages       Message[]      @relation("ReceivedMessages")
+  notifications          Notification[]
 }
 
 model Product {
-  id          Int      @id @default(autoincrement())
-  title       String
+  id          Int            @id @default(autoincrement())
+  name        String
   description String
+  price       Decimal        @db.Decimal(10, 2)
+  stock       Int            @default(1)
   category    String
-  priceWei    Decimal  @db.Decimal(78, 0) // price in wei (uint256 fits in 78 digits)
-  stock       Int      @default(1)
   sellerId    Int
-  seller      User     @relation(fields: [sellerId], references: [id], onDelete: Cascade)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  images ProductImage[]
-  orders Order[]
-
-  @@index([category])
-  @@index([sellerId])
+  seller      User           @relation(fields: [sellerId], references: [id])
+  images      ProductImage[]
+  orderItems  OrderItem[]
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
 }
 
 model ProductImage {
-  id        Int     @id @default(autoincrement())
-  path      String
-  mimeType  String
-  position  Int     @default(0)
+  id        Int      @id @default(autoincrement())
+  path      String   @unique
+  position  Int      @default(0)
   productId Int
-  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
 }
 
 model Order {
-  id          Int         @id @default(autoincrement())
-  quantity    Int         @default(1)
-  totalWei    Decimal     @db.Decimal(78, 0)
-  status      OrderStatus @default(PENDING_PAYMENT)
-  escrowId    Int?        @unique // id of the order inside the Escrow contract
-  txHash      String?
-  buyerId     Int
-  buyer       User        @relation("BuyerOrders", fields: [buyerId], references: [id])
-  productId   Int
-  product     Product     @relation(fields: [productId], references: [id])
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  id        Int         @id @default(autoincrement())
+  buyerId   Int
+  buyer     User        @relation(fields: [buyerId], references: [id])
+  status    OrderStatus @default(PENDING)
+  total     Decimal     @db.Decimal(10, 2)
+  txHash    String?     @unique
+  items     OrderItem[]
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+}
 
-  @@index([buyerId])
+model OrderItem {
+  id        Int     @id @default(autoincrement())
+  orderId   Int
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId Int
+  product   Product @relation(fields: [productId], references: [id])
+  quantity  Int
+  unitPrice Decimal @db.Decimal(10, 2)
 }
 
 model Friendship {
   id          Int              @id @default(autoincrement())
-  status      FriendshipStatus @default(PENDING)
   requesterId Int
-  requester   User             @relation("Requester", fields: [requesterId], references: [id], onDelete: Cascade)
+  requester   User             @relation("SentFriendRequests", fields: [requesterId], references: [id], onDelete: Cascade)
   addresseeId Int
-  addressee   User             @relation("Addressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+  addressee   User             @relation("ReceivedFriendRequests", fields: [addresseeId], references: [id], onDelete: Cascade)
+  status      FriendshipStatus @default(PENDING)
   createdAt   DateTime         @default(now())
 
   @@unique([requesterId, addresseeId])
 }
 
 model Message {
-  id         Int       @id @default(autoincrement())
-  content    String
+  id         Int      @id @default(autoincrement())
   senderId   Int
-  sender     User      @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  sender     User     @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
   receiverId Int
-  receiver   User      @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
-  readAt     DateTime?
-  createdAt  DateTime  @default(now())
-
-  @@index([senderId, receiverId])
+  receiver   User     @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+  content    String
+  isRead     Boolean  @default(false)
+  createdAt  DateTime @default(now())
 }
 
 model Notification {
   id        Int      @id @default(autoincrement())
-  type      String // e.g. PRODUCT_CREATED, ORDER_UPDATED...
-  payload   Json
-  read      Boolean  @default(false)
   userId    Int
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  content   String
+  isRead    Boolean  @default(false)
   createdAt DateTime @default(now())
-
-  @@index([userId, read])
-}
-
-model ApiKey {
-  id        Int       @id @default(autoincrement())
-  keyHash   String    @unique
-  name      String
-  userId    Int
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  revokedAt DateTime?
-  createdAt DateTime  @default(now())
 }

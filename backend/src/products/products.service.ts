@@ -1,98 +1,108 @@
-import { Prisma } from '@prisma/client';
-import { notFound } from '../http';
-import { prisma } from '../prisma';
-import type { ProductQuery } from './products.query';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '../generated/prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { SearchProductsDto, Sort } from './dto/search-products.dto';
 
-const orderBy: Record<ProductQuery['sort'], Prisma.ProductOrderByWithRelationInput[]> = {
+const orderBy: Record<Sort, Prisma.ProductOrderByWithRelationInput[]> = {
   newest: [{ createdAt: 'desc' }, { id: 'desc' }],
-  price_asc: [{ priceWei: 'asc' }, { id: 'asc' }],
-  price_desc: [{ priceWei: 'desc' }, { id: 'desc' }],
+  price_asc: [{ price: 'asc' }, { id: 'asc' }],
+  price_desc: [{ price: 'desc' }, { id: 'desc' }],
 };
 
-export async function searchProducts(query: ProductQuery) {
-  const priceWei: Prisma.DecimalFilter = {};
-  if (query.minPriceWei) priceWei.gte = new Prisma.Decimal(query.minPriceWei);
-  if (query.maxPriceWei) priceWei.lte = new Prisma.Decimal(query.maxPriceWei);
+@Injectable()
+export class ProductsService {
+  constructor(private readonly prisma: PrismaService) {}
 
-  const where: Prisma.ProductWhereInput = {
-    ...(query.q && {
-      OR: [
-        { title: { contains: query.q, mode: 'insensitive' } },
-        { description: { contains: query.q, mode: 'insensitive' } },
-      ],
-    }),
-    ...(query.category && { category: query.category }),
-    ...(query.seller && { seller: { username: query.seller } }),
-    ...(Object.keys(priceWei).length > 0 && { priceWei }),
-  };
+  /** Search, filters, sort and pagination for the storefront and the profile pages. */
+  async search(query: SearchProductsDto) {
+    const { q, category, sellerId, minPrice, maxPrice, sort, page, pageSize } = query;
+    if (minPrice && maxPrice && new Prisma.Decimal(minPrice).gt(maxPrice)) {
+      throw new BadRequestException('minPrice must be lower than maxPrice');
+    }
 
-  const [total, products] = await prisma.$transaction([
-    prisma.product.count({ where }),
-    prisma.product.findMany({
-      where,
-      orderBy: orderBy[query.sort],
-      skip: (query.page - 1) * query.pageSize,
-      take: query.pageSize,
+    const price: Prisma.DecimalFilter = {};
+    if (minPrice) price.gte = new Prisma.Decimal(minPrice);
+    if (maxPrice) price.lte = new Prisma.Decimal(maxPrice);
+
+    const where: Prisma.ProductWhereInput = {
+      ...(q && {
+        OR: [
+          { name: { contains: q, mode: 'insensitive' } },
+          { description: { contains: q, mode: 'insensitive' } },
+        ],
+      }),
+      ...(category && { category }),
+      ...(sellerId && { sellerId }),
+      ...(Object.keys(price).length > 0 && { price }),
+    };
+
+    const [total, products] = await this.prisma.$transaction([
+      this.prisma.product.count({ where }),
+      this.prisma.product.findMany({
+        where,
+        orderBy: orderBy[sort],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        include: {
+          seller: { select: { id: true, username: true } },
+          images: { orderBy: { position: 'asc' }, take: 1 },
+        },
+      }),
+    ]);
+
+    return {
+      items: products.map((p) => ({
+        id: p.id,
+        name: p.name,
+        category: p.category,
+        price: p.price.toFixed(2),
+        stock: p.stock,
+        imageUrl: p.images[0]?.path ?? null,
+        seller: p.seller,
+      })),
+      total,
+      page,
+      pageSize,
+      totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    };
+  }
+
+  async categories(): Promise<string[]> {
+    const rows = await this.prisma.product.findMany({
+      distinct: ['category'],
+      select: { category: true },
+      orderBy: { category: 'asc' },
+    });
+    return rows.map((r) => r.category);
+  }
+
+  async findOne(id: number) {
+    // Ids are Postgres INT4: anything larger would crash the query instead of a clean 404.
+    if (id > 2_147_483_647) throw new NotFoundException('Produit introuvable');
+    const p = await this.prisma.product.findUnique({
+      where: { id },
       include: {
-        seller: { select: { id: true, username: true } },
-        images: { orderBy: { position: 'asc' }, take: 1 },
+        seller: { select: { id: true, username: true, avatarPath: true, createdAt: true } },
+        images: { orderBy: { position: 'asc' } },
       },
-    }),
-  ]);
+    });
+    if (!p) throw new NotFoundException('Produit introuvable');
 
-  return {
-    items: products.map((p) => ({
+    return {
       id: p.id,
-      title: p.title,
+      name: p.name,
+      description: p.description,
       category: p.category,
-      priceWei: p.priceWei.toFixed(), // string: wei amounts do not fit in a JS number
+      price: p.price.toFixed(2),
       stock: p.stock,
-      imageUrl: p.images[0] ? `/api/uploads/${p.images[0].path}` : null,
-      seller: p.seller,
-    })),
-    total,
-    page: query.page,
-    pageSize: query.pageSize,
-    totalPages: Math.max(1, Math.ceil(total / query.pageSize)),
-  };
-}
-
-/** Full product for the product page. */
-export async function findProduct(id: number) {
-  // Ids are Postgres INT4: anything outside would crash the query instead of a clean 404.
-  if (id < 1 || id > 2_147_483_647) throw notFound('Product not found');
-  const p = await prisma.product.findUnique({
-    where: { id },
-    include: {
-      seller: { select: { id: true, username: true, avatarPath: true, createdAt: true } },
-      images: { orderBy: { position: 'asc' } },
-    },
-  });
-  if (!p) throw notFound('Product not found');
-
-  return {
-    id: p.id,
-    title: p.title,
-    description: p.description,
-    category: p.category,
-    priceWei: p.priceWei.toFixed(),
-    stock: p.stock,
-    createdAt: p.createdAt.toISOString(),
-    images: p.images.map((img) => ({ id: img.id, url: `/api/uploads/${img.path}` })),
-    seller: {
-      id: p.seller.id,
-      username: p.seller.username,
-      avatarUrl: p.seller.avatarPath ? `/api/uploads/${p.seller.avatarPath}` : null,
-      memberSince: p.seller.createdAt.toISOString(),
-    },
-  };
-}
-
-export async function listCategories(): Promise<string[]> {
-  const rows = await prisma.product.findMany({
-    distinct: ['category'],
-    select: { category: true },
-    orderBy: { category: 'asc' },
-  });
-  return rows.map((r) => r.category);
+      createdAt: p.createdAt,
+      images: p.images.map((img) => ({ id: img.id, path: img.path })),
+      seller: {
+        id: p.seller.id,
+        username: p.seller.username,
+        avatarPath: p.seller.avatarPath ?? '/api/public/default-avatar.svg',
+        createdAt: p.seller.createdAt,
+      },
+    };
+  }
 }

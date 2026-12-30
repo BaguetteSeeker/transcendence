@@ -5,6 +5,7 @@ import { SearchBar } from '@/components/SearchBar';
 import { HeaderAvatar } from '@/components/HeaderAvatar';
 import { WalletBalance } from '@/components/WalletBalance';
 import { getCurrentUser, getWalletBalance } from '@/lib/session';
+import { logoutAction } from '@/lib/auth-actions';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -30,7 +31,21 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <div className="order-last w-full sm:order-none sm:w-auto sm:flex-1">
               <SearchBar />
             </div>
-            <WalletBalance balanceWei={balanceWei} className="ml-auto sm:ml-0" />
+            <div className="ml-auto flex items-center gap-2 sm:ml-0">
+              <WalletBalance balanceWei={balanceWei} />
+              {user ? (
+                // A form: signing out also works without JavaScript
+                <form action={logoutAction}>
+                  <button type="submit" className="h-10 rounded-control px-3 text-body font-medium text-ink-700 hover:bg-ink-100">
+                    Sign out
+                  </button>
+                </form>
+              ) : (
+                <Link href="/login" className="inline-flex h-10 items-center rounded-control bg-brand-600 px-4 text-body font-medium text-white hover:bg-brand-700">
+                  Sign in
+                </Link>
+              )}
+            </div>
           </nav>
         </header>
         <main id="main" className="mx-auto w-full max-w-6xl flex-1 p-4">{children}</main>

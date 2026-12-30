@@ -40,13 +40,13 @@ TODO: how work was split, meetings, tools (GitHub Issues...), communication chan
 | Layer | Technology | Why |
 |---|---|---|
 | Frontend | Next.js 14 (React, TypeScript), Tailwind CSS | SSR for SEO on product pages |
-| Backend | Express (TypeScript) | Lightweight, explicit routing and middlewares |
+| Backend | NestJS (TypeScript), argon2, JWT, class-validator | Modules, guards for roles, validation of every input |
 | Database | PostgreSQL + Prisma ORM | Relational data, clear schema |
 | Blockchain | Hardhat local chain, Solidity escrow contract | Trustless payments between buyer and seller |
 | Reverse proxy | nginx (TLS) | HTTPS for every browser connection |
 
 ## Database Schema
-See `backend/prisma/schema.prisma`. TODO: add a diagram.
+See `backend/prisma/schema.prisma` (migrations in `backend/prisma/migrations`). TODO: add a diagram.
 
 ## Features List
 | Feature | Member(s) | Description |

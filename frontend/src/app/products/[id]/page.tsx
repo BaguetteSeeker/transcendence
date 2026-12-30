@@ -42,7 +42,7 @@ export default async function ProductPage({ params }: Props) {
   // "More from this seller": optional, the page still works if it fails.
   let more: ProductSummary[] = [];
   try {
-    const res = await api.products({ seller: product.seller.username, pageSize: 5 });
+    const res = await api.products({ sellerId: product.seller.id, pageSize: 5 });
     more = res.items.filter((p) => p.id !== product.id).slice(0, 4);
   } catch {
     more = [];
@@ -108,7 +108,7 @@ export default async function ProductPage({ params }: Props) {
               <div className="min-w-0">
                 <p className="text-caption text-ink-500">Sold by</p>
                 <Link
-                  href={`/users/${product.seller.username}`}
+                  href={`/users/${product.seller.id}`}
                   className="break-all text-h3 font-semibold text-ink-900 hover:text-brand-700 hover:underline"
                 >
                   {product.seller.username}
@@ -131,7 +131,7 @@ export default async function ProductPage({ params }: Props) {
         <section aria-labelledby="more-title" className="space-y-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 id="more-title">More from {product.seller.username}</h2>
-            <Link href={`/users/${product.seller.username}`} className="text-body font-medium text-brand-700 hover:underline">
+            <Link href={`/users/${product.seller.id}`} className="text-body font-medium text-brand-700 hover:underline">
               See all
             </Link>
           </div>
